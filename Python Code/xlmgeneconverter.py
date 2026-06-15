@@ -1,0 +1,63 @@
+import os
+import xml.etree.ElementTree as ET
+import pandas as pd
+
+# Path of the script itself
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# XML file relative to script folder
+xml_path = os.path.join(BASE_DIR, "..", "Data", "genes1.xml")
+
+tree = ET.parse(xml_path)
+root = tree.getroot()
+
+rows = []
+
+# Loop through all disorders
+for disorder in root.findall(".//Disorder"):
+
+    orpha_code = disorder.findtext("OrphaCode")
+    disorder_name = disorder.findtext("Name[@lang='en']")
+    expert_link = disorder.findtext("ExpertLink")
+
+    assoc_list = disorder.find("DisorderGeneAssociationList")
+    if assoc_list is None:
+        continue
+
+    # Loop through all gene associations
+    for assoc in assoc_list.findall("DisorderGeneAssociation"):
+
+        # Association metadata
+        assoc_type = assoc.findtext("DisorderGeneAssociationType/Name[@lang='en']")
+        assoc_status = assoc.findtext("DisorderGeneAssociationStatus/Name[@lang='en']")
+
+        gene = assoc.find("Gene")
+        if gene is None:
+            continue
+
+        # Gene fields
+        gene_id = gene.get("id")  # attribute
+        gene_name = gene.findtext("Name[@lang='en']")
+        gene_type = gene.findtext("GeneType/Name[@lang='en']")
+
+        # Append row
+        rows.append({
+            "OrphaCode": orpha_code,
+            "DisorderName": disorder_name,
+            "ExpertLink": expert_link,
+            "GeneID": gene_id,
+            "GeneName": gene_name,
+            "GeneType": gene_type,
+            "AssociationType": assoc_type,
+            "AssociationStatus": assoc_status
+        })
+
+# Convert to DataFrame
+df = pd.DataFrame(rows)
+
+# Save to CSV
+df.to_csv(r"C:\Users\nicol\RDatlas\Data\genes.csv", index=False)
+
+print("Saved genes.csv")
+print(df.head())
+print("Total rows:", len(df))
