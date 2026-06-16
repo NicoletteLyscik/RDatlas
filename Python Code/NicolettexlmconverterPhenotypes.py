@@ -2,6 +2,7 @@ import pandas as pd
 import xml.etree.ElementTree as ET
 import re
 import os
+from os.path import join as oj
 
 def normalize_frequency(freq_str):
     if freq_str is None:
@@ -21,7 +22,12 @@ def normalize_frequency(freq_str):
 
     return None, None, None
 
-xml_path = "Data/en_product4.xml"
+# Base directory of this script
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# XML path relative to script
+xml_path = oj(BASE_DIR, "..", "Data", "en_product4.xml")
+
 print("Loading:", os.path.abspath(xml_path))
 print("Exists:", os.path.exists(xml_path))
 print("Size:", os.path.getsize(xml_path))
@@ -47,7 +53,7 @@ for disorder_status in root.iter("HPODisorderSetStatus"):
     orpha_code = disorder.findtext("OrphaCode")
     disorder_name = disorder.findtext("Name[@lang='en']")
 
-    # ⭐ FIX: Associations are INSIDE <Disorder>, not next to it
+    # Associations are inside <Disorder>
     assoc_list = disorder.find("HPODisorderAssociationList")
     if assoc_list is None:
         continue
@@ -80,9 +86,11 @@ df = pd.DataFrame(data)
 print(df.head())
 print("Total rows:", len(df))
 
-output_folder = "../"
+# Output folder relative to script
+output_folder = oj(BASE_DIR, "..", "Data")
 os.makedirs(output_folder, exist_ok=True)
 
-df.to_csv(os.path.join(output_folder, "phenotypesandHPOs.csv"), index=False)
+output_path = oj(output_folder, "phenotypesandHPOs.csv")
+df.to_csv(output_path, index=False)
 
-print("\nSaved: phenotypesandHPOs.csv")
+print("\nSaved:", output_path)

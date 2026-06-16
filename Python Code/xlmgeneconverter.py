@@ -1,12 +1,13 @@
 import os
 import xml.etree.ElementTree as ET
 import pandas as pd
+from os.path import join as oj
 
 # Path of the script itself
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # XML file relative to script folder
-xml_path = os.path.join(BASE_DIR, "..", "Data", "genes1.xml")
+xml_path = oj(BASE_DIR, "..", "Data", "genes1.xml")
 
 tree = ET.parse(xml_path)
 root = tree.getroot()
@@ -55,9 +56,10 @@ for disorder in root.findall(".//Disorder"):
 # Convert to DataFrame
 df = pd.DataFrame(rows)
 
-# Save to CSV
-df.to_csv(r"C:\Users\nicol\RDatlas\Data\genes.csv", index=False)
+# Save to CSV (relative, cross‑platform)
+output_path = oj(BASE_DIR, "..", "Data", "genes.csv")
+df.to_csv(output_path, index=False)
 
-print("Saved genes.csv")
+print("Saved genes.csv to:", output_path)
 print(df.head())
 print("Total rows:", len(df))
