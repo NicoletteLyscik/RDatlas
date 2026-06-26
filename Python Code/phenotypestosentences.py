@@ -9,9 +9,6 @@ csv_path = os.path.normpath(csv_path)
 
 df = pd.read_csv(csv_path)
 
-# 3. Load the CSV
-df = pd.read_csv(csv_path)
-
 # Clean frequency labels
 df["Frequency_Label"] = df["Frequency_Label"].str.strip()
 
@@ -29,11 +26,15 @@ freq_map = {
 frequency_order = list(freq_map.keys())
 
 sentences = []
+disease_names = []
 
 # ---------------------------------------------------------
-# 4. Build sentences grouped by disorder + frequency
+#  Build sentences grouped by disorder + frequency
 # ---------------------------------------------------------
 for disorder, subdf in df.groupby("DisorderName"):
+    disorder_clean = disorder.strip()
+    disorder_clean = disorder_clean[0].upper() + disorder_clean[1:]  # capitalize first letter
+    
     for freq in frequency_order:
         freq_df = subdf[subdf["Frequency_Label"] == freq]
         if len(freq_df) == 0:
@@ -44,19 +45,32 @@ for disorder, subdf in df.groupby("DisorderName"):
         clean_label = freq_map[freq]
 
         sentence = (
-            f"{disorder} is associated with these phenotypes {clean_label}: "
+            f"This rare disease is associated with these phenotypes {clean_label}: "
             f"{pheno_list}."
         )
 
+        disease_names.append(disorder_clean)
         sentences.append(sentence)
 
+# Save CSV with DisorderName and Sentence columns
+output_csv_path = oj(BASE_DIR, "..", "Data", "phenotype_sentences.csv")
+output_csv_path = os.path.normpath(output_csv_path)
 
-# output path to data folder
-output_path = oj(BASE_DIR, "..", "Data", "phenotype_sentences.txt")
-output_path = os.path.normpath(output_path)
+output_df = pd.DataFrame({
+    "DisorderName": disease_names,
+    "Sentence": sentences
+})
 
-with open(output_path, "w", encoding="utf-8") as f:
+output_df.to_csv(output_csv_path, index=False, encoding="utf-8")
+
+# Save text file with just sentences
+output_txt_path = oj(BASE_DIR, "..", "Data", "phenotype_sentences.txt")
+output_txt_path = os.path.normpath(output_txt_path)
+
+with open(output_txt_path, "w", encoding="utf-8") as f:
     for s in sentences:
         f.write(s + "\n")
 
-print(f"Saved sentences to:\n{output_path}")
+print(f"Saved {len(sentences)} sentences to:")
+print(f"CSV file: {output_csv_path}")
+print(f"Text file: {output_txt_path}")
