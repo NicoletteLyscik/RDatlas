@@ -17,15 +17,14 @@ grouped = (
 )
 
 sentences = []
+disease_names = []
+
 for _, row in grouped.iterrows():
-    # Clean disease name formatting
     disease = row["DisorderName"].strip()
     disease = disease[0].upper() + disease[1:]  # capitalize first letter
 
-    # Extract gene list
     genes = row["GeneName"]
 
-    # Build gene list string with commas and "and"
     if len(genes) == 1:
         gene_phrase = f"the gene {genes[0]}"
     else:
@@ -34,18 +33,26 @@ for _, row in grouped.iterrows():
         else:
             gene_phrase = "the genes " + ", ".join(genes[:-1]) + f", and {genes[-1]}"
 
-    # Build final sentence
-    sentence = f"{disease} is associated with {gene_phrase}."
+    sentence = f"This rare disease is associated with {gene_phrase}."
+    disease_names.append(disease)
     sentences.append(sentence)
 
-# Preview first 20
-for s in sentences[:20]:
-    print(s)
+# Create a DataFrame to output CSV
+output_df = pd.DataFrame({
+    "DisorderName": disease_names,
+    "Sentence": sentences
+})
 
-# Save clean sentences into Data/genesentences.txt
-output_path = oj(data_path, "genesentences.txt")
-with open(output_path, "w", encoding="utf-8") as f:
+# Save CSV file
+csv_output_path = oj(data_path, "disease_gene_sentences.csv")
+output_df.to_csv(csv_output_path, index=False, encoding="utf-8")
+
+# Save text file with just sentences
+text_output_path = oj(data_path, "disease_gene_sentences.txt")
+with open(text_output_path, "w", encoding="utf-8") as f:
     for s in sentences:
         f.write(s + "\n")
 
-print(f"\nSaved {len(sentences)} sentences to {output_path}")
+print(f"\nSaved {len(sentences)} disease sentences to:")
+print(f"CSV file: {csv_output_path}")
+print(f"Text file: {text_output_path}")
