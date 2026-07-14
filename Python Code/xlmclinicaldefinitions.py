@@ -32,7 +32,8 @@ def parse_definitions(xml_path):
 
         definition = None
         for text_section in disorder.iter("TextSection"):
-            if (text_section.findtext("TextSectionType") or "").strip().lower() == "definition":
+            section_type = text_section.findtext("TextSectionType/Name")
+            if (section_type or "").strip().lower() == "definition":
                 definition = text_section.findtext("Contents")
                 break
 
