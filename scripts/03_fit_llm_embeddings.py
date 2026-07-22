@@ -48,7 +48,7 @@ def get_embedding(text):
 
 def compute_similarity_matrix(input_fname):
     # Load sentences
-    sentences_df = pd.read_csv(input_fname).iloc[:100, :]
+    sentences_df = pd.read_csv(input_fname)
 
     print(f"Loaded {sentences_df.shape[0]} sentences from {input_fname}")
     sentences = sentences_df["Sentence"].tolist()
@@ -88,21 +88,21 @@ DATA_DIR = oj(BASE_DIR, "..", "data", "processed")
 OUT_DIR = oj(BASE_DIR, "..", "results")
 os.makedirs(OUT_DIR, exist_ok=True)
 
-# # gene distances
-# print("Computing gene distances...")
-# gene_dist, gene_embeddings = compute_similarity_matrix(
-#     input_fname=oj(DATA_DIR, "gene_sentences.csv")
-# )
-# gene_dist.to_csv(oj(OUT_DIR, "gene_distance_matrix.csv"))
-# gene_embeddings.to_csv(oj(OUT_DIR, "gene_embeddings.csv"))
+# gene distances
+print("Computing gene distances...")
+gene_dist, gene_embeddings = compute_similarity_matrix(
+    input_fname=oj(DATA_DIR, "gene_sentences.csv")
+)
+gene_dist.to_csv(oj(OUT_DIR, "gene_distance_matrix.csv"))
+gene_embeddings.to_csv(oj(OUT_DIR, "gene_embeddings.csv"))
 
-# # phenotype distances
-# print("Computing phenotype distances...")
-# phenotype_dist, phenotype_embeddings = compute_similarity_matrix(
-#     input_fname=oj(DATA_DIR, "phenotype_sentences.csv")
-# )
-# phenotype_dist.to_csv(oj(OUT_DIR, "phenotype_distance_matrix.csv"))
-# phenotype_embeddings.to_csv(oj(OUT_DIR, "phenotype_embeddings.csv"))
+# phenotype distances
+print("Computing phenotype distances...")
+phenotype_dist, phenotype_embeddings = compute_similarity_matrix(
+    input_fname=oj(DATA_DIR, "phenotype_sentences.csv")
+)
+phenotype_dist.to_csv(oj(OUT_DIR, "phenotype_distance_matrix.csv"))
+phenotype_embeddings.to_csv(oj(OUT_DIR, "phenotype_embeddings.csv"))
 
 # clinical distances
 print("Computing clinical distances...")

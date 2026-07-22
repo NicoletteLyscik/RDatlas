@@ -47,20 +47,29 @@ str(keep_diseases)
 keep_diseases_df <- data.frame(DisorderName = keep_diseases)
 
 # align distance matrices
-phenotype_dist <- dplyr::left_join(keep_diseases_df, phenotype_dist_df, by = "DisorderName") |> 
+phenotype_dist <- phenotype_dist_df |> 
   tibble::column_to_rownames("DisorderName") |> 
   as.matrix()
-gene_dist <- dplyr::left_join(keep_diseases_df, gene_dist_df, by = "DisorderName") |> 
+phenotype_dist <- phenotype_dist[keep_diseases, keep_diseases]
+
+gene_dist <- gene_dist_df |> 
   tibble::column_to_rownames("DisorderName") |> 
   as.matrix()
-clinical_dist <- dplyr::left_join(keep_diseases_df, clinical_dist_df, by = "DisorderName") |> 
+gene_dist <- gene_dist[keep_diseases, keep_diseases]
+
+clinical_dist <- clinical_dist_df |> 
   tibble::column_to_rownames("DisorderName") |> 
   as.matrix()
-disease_categories <- dplyr::left_join(keep_diseases_df, disease_categories_df, by = "DisorderName")
+clinical_dist <- clinical_dist[keep_diseases, keep_diseases]
+  
+disease_categories <- dplyr::left_join(
+  keep_diseases_df, disease_categories_df, by = "DisorderName"
+)
 
 #### Clean up disease categories ####
 MIN_SAMPLES_PER_CATEGORY <- 5
 disease_category_freq <- table(disease_categories$Categories)
+sum(is.na(disease_categories$Categories))
 misc_categories <- names(disease_category_freq)[disease_category_freq <= MIN_SAMPLES_PER_CATEGORY]
 disease_categories$Categories[disease_categories$Categories %in% misc_categories] <- "Other"
 disease_categories$Categories[is.na(disease_categories$Categories)] <- "Other"

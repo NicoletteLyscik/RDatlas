@@ -1,65 +1,83 @@
-import xml.etree.ElementTree as ET
-import pandas as pd
+"""Extract each Orphanet disorder's broad disease category from product 7."""
+
 import os
+import xml.etree.ElementTree as ET
 from os.path import join as oj
 
-# File paths
+import pandas as pd
+
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = oj(BASE_DIR, "..", "data", "raw")
 OUT_DIR = oj(BASE_DIR, "..", "data", "processed")
+XML_PATH = oj(DATA_DIR, "en_product7.xml")
+OUTPUT_PATH = oj(OUT_DIR, "disease_categories.csv")
 
-# XML file
-xml_path = oj(DATA_DIR, "en_product7.xml")
-
-def fix_mojibake(text):
-    """Repair UTF-8 text that was mistakenly decoded as Latin-1 upstream."""
-    if not isinstance(text, str):
-        return text
-    try:
-        return text.encode("latin1").decode("utf-8")
-    except (UnicodeDecodeError, UnicodeEncodeError):
-        return text
+COLUMNS = ["OrphaCode", "DisorderName", "CategoryOrphaCode", "Categories"]
 
 
-def build_classification_lookup(xml_path):
-    """Parse Orphanet's linear classification XML into {disease_name_lower: classification}."""
-    tree = ET.parse(xml_path)
-    disorder_list = tree.getroot().find("DisorderList")
-
-    lookup = {}
-    for disorder in disorder_list.findall("Disorder"):
-        name = disorder.find("Name").text
-        assoc_list = disorder.find("DisorderDisorderAssociationList")
-        for assoc in assoc_list.findall("DisorderDisorderAssociation"):
-            target_name_el = assoc.find("TargetDisorder/Name")
-            # Only real diseases have a populated TargetDisorder name;
-            # category nodes instead point to themselves (self cycle).
-            if target_name_el is not None:
-                key = fix_mojibake(name).strip().lower()
-                lookup[key] = target_name_el.text
-                break  # each disease has a single "Preferential parent"
-    return lookup
+def _strip_namespaces(root):
+    """Make Orphanet XML with or without a default namespace parse identically."""
+    for element in root.iter():
+        if "}" in element.tag:
+            element.tag = element.tag.split("}", 1)[1]
 
 
-def add_classification_column(df, name_col, lookup, out_col="Classification"):
-    keys = df[name_col].apply(lambda n: fix_mojibake(n).strip().lower() if isinstance(n, str) else n)
-    df[out_col] = keys.map(lookup)
-    return df
+def _text(element, path):
+    value = element.findtext(path)
+    return value.strip() if value else ""
 
 
-lookup = build_classification_lookup(xml_path)
-print(f"Loaded {len(lookup)} disease -> classification mappings")
+def parse_disease_categories(xml_path):
+    """Return one row per disorder and its preferential parent category.
 
-# Convert to DataFrame
-df = pd.DataFrame(lookup, index=["Categories"])
-# Transpose the DataFrame so that OrphaCode becomes a column
-df = df.transpose().reset_index().rename(columns={"index": "DisorderName"})
-print(df.head())
-print("Total rows:", len(df))
+    Product 7 records associations in both directions. A disease's category is
+    represented by ``TargetDisorder``; ``RootDisorder`` entries on category
+    records are children and must not be interpreted as parent categories.
+    """
+    root = ET.parse(xml_path).getroot()
+    _strip_namespaces(root)
 
-# Save to CSV (relative, cross‑platform)
-os.makedirs(OUT_DIR, exist_ok=True)
-output_path = oj(OUT_DIR, "disease_categories.csv")
-df.to_csv(output_path, index=False)
+    records = []
+    for disorder in root.findall("./DisorderList/Disorder"):
+        targets = [
+            target
+            for target in disorder.findall(
+                "./DisorderDisorderAssociationList/"
+                "DisorderDisorderAssociation/TargetDisorder"
+            )
+            # Reverse associations contain an empty TargetDisorder marker and
+            # the child details under RootDisorder.
+            if _text(target, "OrphaCode")
+        ]
+        if len(targets) > 1:
+            code = _text(disorder, "OrphaCode")
+            raise ValueError(f"Disorder {code} has more than one parent category")
 
-print("\nSaved:", output_path)
+        category = targets[0] if targets else None
+        records.append(
+            {
+                "OrphaCode": _text(disorder, "OrphaCode"),
+                "DisorderName": _text(disorder, "Name"),
+                "CategoryOrphaCode": _text(category, "OrphaCode") if category is not None else "",
+                "Categories": _text(category, "Name") if category is not None else "",
+            }
+        )
+
+    return pd.DataFrame.from_records(records, columns=COLUMNS)
+
+
+def main():
+    print("Loading:", os.path.abspath(XML_PATH))
+    categories = parse_disease_categories(XML_PATH)
+
+    os.makedirs(OUT_DIR, exist_ok=True)
+    categories.to_csv(OUTPUT_PATH, index=False)
+
+    categorized = categories["Categories"].astype(bool).sum()
+    print(f"Extracted {categorized:,} categories for {len(categories):,} disorders")
+    print("Saved:", os.path.abspath(OUTPUT_PATH))
+
+
+if __name__ == "__main__":
+    main()
