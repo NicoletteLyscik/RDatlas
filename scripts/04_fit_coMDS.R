@@ -82,6 +82,10 @@ saveRDS(comds_out, file = file.path(RESULTS_DIR, "coMDS_output.rds"))
 
 rownames(comds_out$gspace) <- keep_diseases
 
+gene_list_df <- Genes
+phenotype_list_df <- Phenotypes
+clinical_def_df <- ClinicalDefinition
+
 # Build coords with metadata first
 coords <- as.data.frame(comds_out$gspace) |>
   dplyr::rename(
@@ -91,10 +95,11 @@ coords <- as.data.frame(comds_out$gspace) |>
   dplyr::mutate(
     disease = rownames(comds_out$gspace),
     Categories = disease_categories$Categories[match(disease, disease_categories$DisorderName)],
-    Genes = gene_list_df$Genes[match(disease, gene_list_df$DisorderName)],
-    Phenotypes = phenotype_list_df$Phenotypes[match(disease, phenotype_list_df$DisorderName)],
-    ClinicalDefinition = clinical_def_df$ClinicalDefinition[match(disease, clinical_def_df$DisorderName)]
+    Genes = gene_list_df$Sentence[match(disease, gene_list_df$DisorderName)],
+    Phenotypes = phenotype_list_df$Sentence[match(disease, phenotype_list_df$DisorderName)],
+    ClinicalDefinition = clinical_def_df$Sentence[match(disease, clinical_def_df$DisorderName)]
   )
+
 
 html_escape <- function(x) {
   x <- ifelse(is.na(x), "(not available)", x)
@@ -110,3 +115,31 @@ coords <- coords |>
       "<b>Clinical definition:</b><br>", html_escape(ClinicalDefinition)
     )
   )
+
+p <- plotly::plot_ly(
+  coords,
+  x = ~V1,
+  y = ~V2,
+  color = ~Categories,
+  colors = category_colors,
+  text = ~paste0("Disorder: ", disease, "<br>Category: ", Categories),
+  hoverinfo = "text",
+  customdata = ~click_details,
+  type = "scatter",
+  mode = "markers",
+  marker = list(size = 8, opacity = 0.7)
+) |>
+  htmlwidgets::onRender("
+    function(el, x) {
+      var panel = document.createElement('div');
+      panel.id = 'disease-details-panel';
+      panel.style.cssText = 'margin-top:12px;padding:12px;border:1px solid #ccc;';
+      el.parentNode.appendChild(panel);
+
+      el.on('plotly_click', function(data) {
+        panel.innerHTML = data.points[0].customdata;
+      });
+    }
+  ")
+
+p
