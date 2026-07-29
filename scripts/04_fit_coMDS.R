@@ -1,67 +1,45 @@
 library(readr)
 library(coMDS)
 library(ggplot2)
-
+library(Polychrome)
 
 Sys.setenv("VROOM_CONNECTION_SIZE" = 50000000)
 
-DATA_DIR <- here::here("data", "processed")
 RESULTS_DIR <- here::here("results")
+DATA_DIR    <- here::here("data", "processed")
 
 #### Load in data ####
 
-# phenotypes
-phenotype_dist_df <- read_csv(
-  file.path(RESULTS_DIR, "phenotype_distance_matrix.csv"),
-  show_col_types = FALSE
-)
-
-# genes
-gene_dist_df <- read_csv(
-  file.path(RESULTS_DIR, "gene_distance_matrix.csv"),
-  show_col_types = FALSE
-)
-
-# clinical descriptions
-clinical_dist_df <- read_csv(
-  file.path(RESULTS_DIR, "clinical_distance_matrix.csv"),
-  show_col_types = FALSE
-)
-
-# disease categories
-disease_categories_df <- read_csv(
-  file.path(DATA_DIR, "disease_categories.csv"),
-  show_col_types = FALSE
-)
+phenotype_dist_df <- read_csv(file.path(RESULTS_DIR, "phenotype_distance_matrix.csv"), show_col_types = FALSE)
+gene_dist_df <- read_csv(file.path(RESULTS_DIR, "gene_distance_matrix.csv"), show_col_types = FALSE)
+clinical_dist_df <- read_csv(file.path(DATA_DIR, "clinical_distance_matrix.csv"), show_col_types = FALSE)
+disease_categories_df <- read_csv(file.path(DATA_DIR, "disease_categories.csv"), show_col_types = FALSE)
+Phenotypes <- read_csv(file.path(DATA_DIR, "phenotype_sentences.csv"), show_col_types = FALSE)
+Genes <- read_csv(file.path(DATA_DIR, "gene_sentences.csv"), show_col_types = FALSE)
+ClinicalDefinition <- read_csv(file.path(DATA_DIR, "clinical_descriptions_data.csv"), show_col_types = FALSE)
 
 #### Align Diseases across Data Sources ####
 keep_diseases <- intersect(
   phenotype_dist_df$DisorderName,
   gene_dist_df$DisorderName
 ) |>
-  intersect(
-    clinical_dist_df$DisorderName
-  )
+  intersect(clinical_dist_df$DisorderName)
 str(keep_diseases)
 
 keep_diseases_df <- data.frame(DisorderName = keep_diseases)
 
-# align distance matrices
-phenotype_dist <- phenotype_dist_df |> 
-  tibble::column_to_rownames("DisorderName") |> 
-  as.matrix()
-phenotype_dist <- phenotype_dist[keep_diseases, keep_diseases]
+# align a distance data frame to a matrix subset to keep_diseases x keep_diseases
+align_dist_matrix <- function(df, diseases) {
+  m <- df |>
+    tibble::column_to_rownames("DisorderName") |>
+    as.matrix()
+  m[diseases, diseases]
+}
 
-gene_dist <- gene_dist_df |> 
-  tibble::column_to_rownames("DisorderName") |> 
-  as.matrix()
-gene_dist <- gene_dist[keep_diseases, keep_diseases]
+phenotype_dist <- align_dist_matrix(phenotype_dist_df, keep_diseases)
+gene_dist <- align_dist_matrix(gene_dist_df, keep_diseases)
+clinical_dist <- align_dist_matrix(clinical_dist_df, keep_diseases)
 
-clinical_dist <- clinical_dist_df |> 
-  tibble::column_to_rownames("DisorderName") |> 
-  as.matrix()
-clinical_dist <- clinical_dist[keep_diseases, keep_diseases]
-  
 disease_categories <- dplyr::left_join(
   keep_diseases_df, disease_categories_df, by = "DisorderName"
 )
@@ -75,66 +53,60 @@ disease_categories$Categories[disease_categories$Categories %in% misc_categories
 disease_categories$Categories[is.na(disease_categories$Categories)] <- "Other"
 table(disease_categories$Categories)
 
-#### Look at each distance matrix separately ####
+# tSNE (seeded for reproducibility)
+run_tsne <- function(dist_mat, diseases, seed = 42, perplexity = 30) {
+  set.seed(seed)
+  ts <- Rtsne::Rtsne(dist_mat, is_distance = TRUE, perplexity = perplexity)
+  rownames(ts$Y) <- diseases
+  ts
+}
 
-# tSNE
-tsne_phenotype <- Rtsne::Rtsne(phenotype_dist, is_distance = TRUE, perplexity = 30)
-tsne_gene <- Rtsne::Rtsne(gene_dist, is_distance = TRUE, perplexity = 30)
-tsne_clinical <- Rtsne::Rtsne(clinical_dist, is_distance = TRUE, perplexity = 30)
+tsne_phenotype <- run_tsne(phenotype_dist, keep_diseases)
+tsne_gene <- run_tsne(gene_dist, keep_diseases)
+tsne_clinical <- run_tsne(clinical_dist, keep_diseases)
 
-p <- ggplot(as.data.frame(tsne_phenotype$Y)) +
-  aes(x = V1, y = V2, color = disease_categories$Categories) +
-  geom_point() +
-  theme_minimal() +
-  labs(
-    x = "tSNE Component 1",
-    y = "tSNE Component 2"
-  )
-
-# MDS
+# per-modality 2D MDS 
 mds_phenotype <- cmdscale(phenotype_dist, k = 2)
 mds_gene <- cmdscale(gene_dist, k = 2)
 mds_clinical <- cmdscale(clinical_dist, k = 2)
 
-p <- ggplot(as.data.frame(mds_phenotype)) +
-  aes(x = V1, y = V2, color = disease_categories$Categories) +
-  geom_point() +
-  theme_minimal() +
-  labs(
-    x = "MDS Component 1",
-    y = "MDS Component 2"
-  )
-
-#### Fit CoMDS ####
-dr_list <- list(
-  phenotypes = phenotype_dist,
-  genes = gene_dist,
-  clinical = clinical_dist
+#### Fit CoMDS on tSNE embeddings ####
+tsne_embedding_list <- list(
+  phenotypes = tsne_phenotype$Y,
+  genes = tsne_gene$Y,
+  clinical = tsne_clinical$Y
 )
 
-comds_out <- coMDS(dr_list, ndim = 2)
+comds_out <- coMDS::coMDS(embed_list = tsne_embedding_list, ndim = 2)
 saveRDS(comds_out, file = file.path(RESULTS_DIR, "coMDS_output.rds"))
-# plot_coMDS(comds_out, color = disease_categories$Categories)
 
-coords <- as.data.frame(comds_out$gspace) |> 
+rownames(comds_out$gspace) <- keep_diseases
+
+# Build coords with metadata first
+coords <- as.data.frame(comds_out$gspace) |>
+  dplyr::rename(
+    V1 = CoMDS1,
+    V2 = CoMDS2
+  ) |>
   dplyr::mutate(
-    Categories = disease_categories$Categories
-  )
-coords$disease <- rownames(comds_out$gspace)
-
-### 7. Plot using ggplot2
-p <- ggplot(coords, aes(x = V1, y = V2, color = Categories)) +
-  geom_point(alpha = 0.7, size = 1.5) +
-  theme_minimal() +
-  labs(
-    title = "coMDS 2D Embedding",
-    x = "Dimension 1",
-    y = "Dimension 2"
+    disease = rownames(comds_out$gspace),
+    Categories = disease_categories$Categories[match(disease, disease_categories$DisorderName)],
+    Genes = gene_list_df$Genes[match(disease, gene_list_df$DisorderName)],
+    Phenotypes = phenotype_list_df$Phenotypes[match(disease, phenotype_list_df$DisorderName)],
+    ClinicalDefinition = clinical_def_df$ClinicalDefinition[match(disease, clinical_def_df$DisorderName)]
   )
 
-print(p)
-plotly::ggplotly(p)
+html_escape <- function(x) {
+  x <- ifelse(is.na(x), "(not available)", x)
+  gsub("<", "&lt;", gsub(">", "&gt;", x))
+}
 
-### 8. Save outputs
-write.csv(coords, "coMDS_2D_embedding.csv", row.names = FALSE)
-ggsave("coMDS_2D_plot.png", plot = p, width = 8, height = 6, dpi = 300)
+coords <- coords |>
+  dplyr::mutate(
+    click_details = paste0(
+      "<b>", disease, "</b> (", Categories, ")<br><br>",
+      "<b>Genes:</b><br>", html_escape(Genes), "<br><br>",
+      "<b>Phenotypes:</b><br>", html_escape(Phenotypes), "<br><br>",
+      "<b>Clinical definition:</b><br>", html_escape(ClinicalDefinition)
+    )
+  )
