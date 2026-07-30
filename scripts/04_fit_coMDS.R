@@ -45,7 +45,7 @@ disease_categories <- dplyr::left_join(
 )
 
 #### Clean up disease categories ####
-MIN_SAMPLES_PER_CATEGORY <- 5
+MIN_SAMPLES_PER_CATEGORY <- 10
 disease_category_freq <- table(disease_categories$Categories)
 sum(is.na(disease_categories$Categories))
 misc_categories <- names(disease_category_freq)[disease_category_freq <= MIN_SAMPLES_PER_CATEGORY]
@@ -65,7 +65,7 @@ tsne_phenotype <- run_tsne(phenotype_dist, keep_diseases)
 tsne_gene <- run_tsne(gene_dist, keep_diseases)
 tsne_clinical <- run_tsne(clinical_dist, keep_diseases)
 
-# per-modality 2D MDS 
+# 2D MDS 
 mds_phenotype <- cmdscale(phenotype_dist, k = 2)
 mds_gene <- cmdscale(gene_dist, k = 2)
 mds_clinical <- cmdscale(clinical_dist, k = 2)
@@ -77,14 +77,17 @@ tsne_embedding_list <- list(
   clinical = tsne_clinical$Y
 )
 
-comds_out <- coMDS::coMDS(embed_list = tsne_embedding_list, ndim = 2)
-saveRDS(comds_out, file = file.path(RESULTS_DIR, "coMDS_output.rds"))
+# comds_out <- coMDS::coMDS(embed_list = tsne_embedding_list, ndim = 2)
+# saveRDS(comds_out, file = file.path(RESULTS_DIR, "coMDS_output.rds"))
+
+comds_out <- readRDS(file.path(RESULTS_DIR, "coMDS_output.rds"), refhook = NULL)
 
 rownames(comds_out$gspace) <- keep_diseases
 
 gene_list_df <- Genes
 phenotype_list_df <- Phenotypes
 clinical_def_df <- ClinicalDefinition
+
 
 # Build coords with metadata first
 coords <- as.data.frame(comds_out$gspace) |>
@@ -100,19 +103,24 @@ coords <- as.data.frame(comds_out$gspace) |>
     ClinicalDefinition = clinical_def_df$Sentence[match(disease, clinical_def_df$DisorderName)]
   )
 
-
 html_escape <- function(x) {
   x <- ifelse(is.na(x), "(not available)", x)
   gsub("<", "&lt;", gsub(">", "&gt;", x))
 }
 
+# wrap long text onto multiple lines by inserting <br> at word boundaries
+wrap_html <- function(x, width = 60) {
+  x <- ifelse(is.na(x), "(not available)", x)
+  vapply(x, function(s) paste(strwrap(s, width = width), collapse = "<br>"), character(1))
+}
+
 coords <- coords |>
   dplyr::mutate(
-    click_details = paste0(
+    hover_text = paste0(
       "<b>", disease, "</b> (", Categories, ")<br><br>",
-      "<b>Genes:</b><br>", html_escape(Genes), "<br><br>",
-      "<b>Phenotypes:</b><br>", html_escape(Phenotypes), "<br><br>",
-      "<b>Clinical definition:</b><br>", html_escape(ClinicalDefinition)
+      "<b>Genes:</b><br>", wrap_html(html_escape(Genes)), "<br><br>",
+      "<b>Phenotypes:</b><br>", wrap_html(html_escape(Phenotypes)), "<br><br>",
+      "<b>Clinical definition:</b><br>", wrap_html(html_escape(ClinicalDefinition))
     )
   )
 
@@ -121,25 +129,20 @@ p <- plotly::plot_ly(
   x = ~V1,
   y = ~V2,
   color = ~Categories,
-  colors = category_colors,
-  text = ~paste0("Disorder: ", disease, "<br>Category: ", Categories),
+  text = ~hover_text,
   hoverinfo = "text",
-  customdata = ~click_details,
   type = "scatter",
   mode = "markers",
   marker = list(size = 8, opacity = 0.7)
 ) |>
-  htmlwidgets::onRender("
-    function(el, x) {
-      var panel = document.createElement('div');
-      panel.id = 'disease-details-panel';
-      panel.style.cssText = 'margin-top:12px;padding:12px;border:1px solid #ccc;';
-      el.parentNode.appendChild(panel);
-
-      el.on('plotly_click', function(data) {
-        panel.innerHTML = data.points[0].customdata;
-      });
-    }
-  ")
+  plotly::layout(
+    hoverlabel = list(
+      align = "left",
+      font = list(size = 11)
+    )
+  )
 
 p
+
+### 8. Save outputs
+write.csv(coords, "coMDS_2D_embedding.csv", row.names = FALSE)
