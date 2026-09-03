@@ -14,7 +14,7 @@ def create_sentences(csv_path, sentence_prefix="This rare disease is associated 
 
     # Group by disorder and collect unique gene descriptions
     grouped = (
-        df.groupby("DisorderName")["GeneName"]
+        df.groupby("DisorderName")["GeneSymbol"]
         .apply(lambda x: sorted(set(x.dropna())))
         .reset_index()
     )
@@ -26,7 +26,7 @@ def create_sentences(csv_path, sentence_prefix="This rare disease is associated 
         disease = row["DisorderName"].strip()
         disease = disease[0].upper() + disease[1:]  # capitalize first letter
 
-        genes = row["GeneName"]
+        genes = row["GeneSymbol"]
 
         if len(genes) == 1:
             gene_phrase = f"the gene {genes[0]}"

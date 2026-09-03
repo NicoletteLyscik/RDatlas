@@ -41,6 +41,7 @@ for disorder in root.findall(".//Disorder"):
         # Gene fields
         gene_id = gene.get("id")  # attribute
         gene_name = gene.findtext("Name[@lang='en']")
+        gene_symbol = gene.findtext("Symbol")
         gene_type = gene.findtext("GeneType/Name[@lang='en']")
 
         # Append row
@@ -50,6 +51,7 @@ for disorder in root.findall(".//Disorder"):
             "ExpertLink": expert_link,
             "GeneID": gene_id,
             "GeneName": gene_name,
+            "GeneSymbol": gene_symbol,
             "GeneType": gene_type,
             "AssociationType": assoc_type,
             "AssociationStatus": assoc_status
