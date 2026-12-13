@@ -12,3 +12,7 @@ results/
 disease_hpo_matrix.csv
 Rplots.pdf
 .RDataTmp*
+
+# Python
+__pycache__/
+*.pyc
